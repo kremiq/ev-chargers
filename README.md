@@ -8,8 +8,8 @@ Mapa nabíjacích staníc pre elektroautá **priamo na diaľnici** s prepínačo
 Trasu vyberiete prepínačom v paneli alebo odkazom `#liptov` / `#praha`.
 
 „Priamo na diaľnici“ znamená, že nabíjačka je v areáli odpočívadla alebo čerpacej stanice na diaľnici
-(`highway=services` / `highway=rest_area` v OSM, do 80 m od jeho hranice), prípadne do 150 m od vozovky diaľnice,
-ak areál nie je v OSM zakreslený. Nabíjačky v mestách pri zjazdoch a súkromné nabíjačky sa nezobrazujú.
+(`highway=services` / `highway=rest_area` v OSM, do 80 m od jeho hranice). Samotná blízkosť vozovky nestačí –
+D1 vedie v Bratislave cez mesto. Nabíjačky v mestách pri zjazdoch a súkromné nabíjačky sa nezobrazujú.
 
 ## Dáta
 

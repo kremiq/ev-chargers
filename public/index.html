@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="2.1.1">
+<meta name="app-version" content="2.2.0">
 <title>Nabíjačky na diaľnici</title>
 <meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Liptov a D2/D1 Bratislava – Praha.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -89,7 +89,7 @@
       <button data-route="liptov" aria-pressed="true">Bratislava – Liptov<small>D1</small></button>
       <button data-route="praha" aria-pressed="false">Bratislava – Praha<small>D2 · D2 CZ · D1 CZ</small></button>
     </div>
-    <p>Len nabíjačky priamo na diaľnici – na odpočívadlách a čerpacích staniciach, kam sa dá zájsť bez zídenia z diaľnice. Dáta: OpenStreetMap, načítané živo.</p>
+    <p>Len nabíjačky priamo na diaľnici – na odpočívadlách a čerpacích staniciach, kam sa dá zájsť bez zídenia z diaľnice. Dáta: OpenStreetMap, obnovované denne.</p>
     <div class="legend" id="legend"></div>
   </header>
   <div id="status">Načítavam…</div>
@@ -101,7 +101,6 @@
 // ---------- nastavenia ----------
 const SVC_EDGE_DIST = 80;     // m – nabíjačka v areáli odpočívadla (alebo do 80 m od jeho hranice)
 const SVC_POINT_DIST = 250;   // m – odpočívadlo zakreslené len ako bod
-const ROAD_DIST = 150;        // m – nabíjačka tesne pri vozovke diaľnice (odpočívadlo bez zakresleného areálu)
 // ---------- mapa ----------
 const map = L.map("map", { minZoom: 6, maxZoom: 19 }).fitBounds(ROUTES.liptov.bounds);
 const baseLayers = {
@@ -374,7 +373,8 @@ function render(id, { data, cachedAt }) {
      <div><span class="swatch"></span> ${esc(r.legend)}</div>` +
     (gapLines.length ? `<div><span class="swatch dash"></span> ${esc(r.gap.label)}</div>` : "");
 
-  // nabíjačky – len na odpočívadlách / pri vozovke diaľnice
+  // nabíjačky – len v areáloch odpočívadiel a čerpacích staníc na diaľnici
+  // (samotná vzdialenosť od vozovky nestačí – v Bratislave vedie D1 cez mesto)
   const findService = buildServices(data.elements, distRoad);
   const chainage = chainageFn(r.waypoints);
   const seen = new Set(), items = [];
@@ -389,7 +389,7 @@ function render(id, { data, cachedAt }) {
     const dRoad = distRoad(lat, lon);
     if (dRoad > SEARCH_DIST) continue;
     const svc = findService(lat, lon);
-    if (!svc && dRoad > ROAD_DIST) continue;
+    if (!svc) continue;
     const ch = chainage(lat, lon);
     items.push({ e, lat, lon, dRoad, svc, s: ch.s, seg: ch.seg, nearTown: ch.near, info: describe(e.tags) });
   }
@@ -412,7 +412,7 @@ function render(id, { data, cachedAt }) {
       }
     }
     const i = it.info;
-    const where = it.svc ? it.svc : "pri vozovke diaľnice";
+    const where = it.svc;
     const rows = [
       ["Kde", where],
       ["Pri", it.nearTown],
