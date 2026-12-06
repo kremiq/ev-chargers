@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="2.2.2">
+<meta name="app-version" content="2.3.0">
 <title>Nabíjačky na diaľnici</title>
-<meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Liptov a D2/D1 Bratislava – Praha.">
+<meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Liptov, D1 Bratislava – Košice a D2/D1 Bratislava – Praha.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -40,7 +40,8 @@
   .panel h1 { font-size: 15px; margin: 0 0 4px; }
   .panel p { margin: 4px 0; color: var(--muted); font-size: 12px; }
 
-  .routes { display: flex; margin: 8px 0 4px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .routes-label { margin-top: 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .routes { display: flex; margin: 4px 0 4px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
   .routes button {
     flex: 1; border: 0; background: transparent; color: var(--fg); padding: 7px 6px; cursor: pointer;
     font: 600 13px/1.2 system-ui, sans-serif;
@@ -86,9 +87,11 @@
       <h1 id="title">Nabíjačky na diaľnici</h1>
       <button class="toggle" id="collapse" title="Zbaliť/rozbaliť">▾</button>
     </div>
-    <div class="routes" role="group" aria-label="Trasa">
-      <button data-route="liptov" aria-pressed="true">Bratislava – Liptov<small>D1</small></button>
-      <button data-route="praha" aria-pressed="false">Bratislava – Praha<small>D2 · D2 CZ · D1 CZ</small></button>
+    <div class="routes-label">Trasa z Bratislavy</div>
+    <div class="routes" role="group" aria-label="Trasa z Bratislavy">
+      <button data-route="liptov" aria-pressed="true">Liptov<small>D1</small></button>
+      <button data-route="kosice" aria-pressed="false">Košice<small>D1</small></button>
+      <button data-route="praha" aria-pressed="false">Praha<small>D2 · D1 CZ</small></button>
     </div>
     <p>Len nabíjačky priamo na diaľnici – na odpočívadlách a čerpacích staniciach, kam sa dá zájsť bez zídenia z diaľnice. Dáta: OpenStreetMap, obnovované denne.</p>
     <div class="legend" id="legend"></div>
