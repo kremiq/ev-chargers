@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="2.6.0">
+<meta name="app-version" content="2.6.1">
 <title>Nabíjačky na diaľnici</title>
 <meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Košice a D2/D1 Bratislava – Praha.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -112,7 +112,14 @@
 const SVC_EDGE_DIST = 80;     // m – nabíjačka v areáli odpočívadla (alebo do 80 m od jeho hranice)
 const SVC_POINT_DIST = 250;   // m – odpočívadlo zakreslené len ako bod
 // ---------- mapa ----------
-const map = L.map("map", { minZoom: 6, maxZoom: 19, preferCanvas: true }).fitBounds(ROUTES.kosice.bounds);
+const map = L.map("map", { minZoom: 6, maxZoom: 19, preferCanvas: true, zoomSnap: 0.25 });
+// priblíži mapu tak, aby obsah nebol schovaný pod panelom vľavo (na širokej obrazovke)
+function fitTo(bounds) {
+  const panel = document.getElementById("panel");
+  const left = innerWidth > 700 && !panel.classList.contains("collapsed") ? panel.offsetLeft + panel.offsetWidth + 20 : 20;
+  map.fitBounds(bounds, { paddingTopLeft: [left, 20], paddingBottomRight: [20, 20] });
+}
+fitTo(ROUTES.kosice.bounds);
 // len podklady bez API kľúča (CARTO už kľúč vyžaduje a namiesto mapy ukazuje „API KEY REQUIRED“)
 const OSM_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
@@ -447,7 +454,7 @@ function render(id, res) {
   const when = new Date(cachedAt).toLocaleString("sk-SK");
   statusEl.textContent = (items.length ? `${items.length} nabíjačiek priamo na trase` : "Na trase sa nenašla žiadna nabíjačka") +
     ` · dáta OSM z ${when}`;
-  if (roadLines.length) map.fitBounds(L.latLngBounds(roadLines.flat()), { padding: [20, 20] });
+  if (roadLines.length) fitTo(L.latLngBounds(roadLines.flat()));
 }
 
 // ---------- Bratislava: všetky nabíjačky v meste ----------
@@ -546,7 +553,7 @@ function renderCity(r, { data, cachedAt }) {
   const when = new Date(cachedAt).toLocaleString("sk-SK");
   statusEl.textContent = `${items.length} nabíjačiek ${r.place || ""} (${counts.fast} rýchlych) · dáta OSM z ${when}`;
   const pts = border.length ? border.flat() : items.map(it => [it.lat, it.lon]);
-  if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [20, 20] });
+  if (pts.length) fitTo(L.latLngBounds(pts));
 }
 
 // ---------- prepínanie trás ----------
@@ -565,7 +572,7 @@ function load(id) {
   layer.clearLayers();
   listEl.innerHTML = "";
   legendEl.innerHTML = "";
-  map.fitBounds(r.bounds);
+  fitTo(r.bounds);
   statusEl.className = "";
   statusEl.textContent = `Načítavam ${r.title}…`;
   fetchData(id, () => {
