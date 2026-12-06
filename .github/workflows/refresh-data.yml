@@ -1,0 +1,40 @@
+name: Obnoviť dáta nabíjačiek
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # denne 3:17 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [public/routes.js, scripts/fetch-data.mjs, .github/workflows/refresh-data.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/fetch-data.mjs
+      - name: Commit, ak sa dáta zmenili
+        run: |
+          # dáta sa líšia aj len časom stiahnutia – commit len pri zmene obsahu
+          changed=0
+          for f in public/data/*.json; do
+            if ! git cat-file -e "HEAD:$f" 2>/dev/null; then changed=1; continue; fi
+            if ! diff -q <(git show "HEAD:$f" | jq -S 'del(.generated)') <(jq -S 'del(.generated)' "$f") >/dev/null; then changed=1; fi
+          done
+          if [ "$changed" = 0 ]; then echo "Bez zmien."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add public/data
+          git commit -m "Obnoviť dáta nabíjačiek z OpenStreetMap"
+          git push

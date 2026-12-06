@@ -11,8 +11,24 @@ Trasu vyberiete prepínačom v paneli alebo odkazom `#liptov` / `#praha`.
 (`highway=services` / `highway=rest_area` v OSM, do 80 m od jeho hranice), prípadne do 150 m od vozovky diaľnice,
 ak areál nie je v OSM zakreslený. Nabíjačky v mestách pri zjazdoch a súkromné nabíjačky sa nezobrazujú.
 
-Dáta (trasa aj nabíjačky) sa načítavajú živo z OpenStreetMap cez Overpass API priamo v prehliadači
-a ukladajú sa v prehliadači na 12 hodín.
+## Dáta
+
+Aby stránka nečakala 10–30 s na Overpass API, dáta sa sťahujú vopred:
+
+- `scripts/fetch-data.mjs` stiahne trasy a nabíjačky z OpenStreetMap (Overpass API), zmenší ich
+  a uloží do `public/data/liptov.json` a `public/data/praha.json`.
+- GitHub Action `.github/workflows/refresh-data.yml` ho spúšťa **denne o 3:17 UTC** (a ručne cez *Run workflow*)
+  a pri zmene dát ich commitne do `main` – Cloudflare potom web automaticky nasadí.
+- Stránka načíta `data/<trasa>.json` hneď. Ak súbor chýba alebo je chybný, použije poslednú živú odpoveď
+  uloženú v prehliadači (12 h) a až potom sa pýta Overpass API živo.
+
+Definície trás (cesty, úseky, orientačné body) sú v `public/routes.js` – používa ich stránka aj skript.
+
+Ručné obnovenie dát lokálne:
+
+```bash
+node scripts/fetch-data.mjs
+```
 
 Statický web nasadený na Cloudflare Workers: súbory z `public/`, konfigurácia `wrangler.jsonc` (Worker `ev-chargers`).
 
