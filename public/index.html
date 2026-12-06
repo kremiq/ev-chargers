@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="2.2.0">
+<meta name="app-version" content="2.2.1">
 <title>Nabíjačky na diaľnici</title>
 <meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Liptov a D2/D1 Bratislava – Praha.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -333,12 +333,15 @@ function render(id, { data, cachedAt }) {
 
   // trasa diaľnice
   const roadLines = [], gapRaw = [], byCountry = {};
+  let marked = null; // úsek podľa značky „roadset“ z dotazu
   for (const e of data.elements) {
+    if (e.type === "roadset") { marked = r.roads[+e.tags?.idx] || null; continue; }
     if (e.type !== "way" || !e.geometry || !e.tags) continue;
     const pts = e.geometry.map(g => [g.lat, g.lon]);
     if (e.tags.highway === "motorway") {
       const ref = e.tags.ref || "";
-      const def = r.roads.find(([, rf]) => new RegExp(`(^|;)${rf}(;|$)`).test(ref));
+      const matches = def => new RegExp(`(^|;)${def[1]}(;|$)`).test(ref);
+      const def = marked && matches(marked) ? marked : r.roads.find(matches);
       if (!def) continue;
       // úsek mimo trasy rozdelí čiaru na kusy
       const parts = splitLine(pts, def[3]);

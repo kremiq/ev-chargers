@@ -20,7 +20,7 @@ function slim(data) {
   return data.elements.map(e => {
     const t = e.tags || {};
     const out = { type: e.type, id: e.id };
-    if (t.amenity === "charging_station") out.tags = t;
+    if (t.amenity === "charging_station" || !/^(node|way|relation)$/.test(e.type)) out.tags = t;
     else if (/^(services|rest_area)$/.test(t.highway || "")) out.tags = pick(t, ["highway", "name", "brand", "operator"]);
     else out.tags = pick(t, ["highway", "ref"]);
     if (e.lat != null) { out.lat = round(e.lat); out.lon = round(e.lon); }

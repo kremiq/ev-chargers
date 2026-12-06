@@ -67,7 +67,9 @@ function buildQuery(r) {
     q += `way(area.a${r.gap.country})["highway"~"^(trunk|primary)$"]["ref"~"(^|;)${r.gap.ref}(;|$)"](${r.gap.bbox})->.gap;\n`;
     q += `.gap out geom tags;\n`;
   }
-  q += `.roads out geom tags;
+  // každý úsek zvlášť, pred ním značka s jeho poradím (D2 je v SK aj CZ – inak by sa nedali rozlíšiť)
+  r.roads.forEach((_, i) => q += `make roadset idx=${i};\nout;\n.r${i} out geom tags;\n`);
+  q += `
 nwr(around.roads:${SEARCH_DIST})["highway"~"^(services|rest_area)$"]->.svc;
 way.svc->.sw;
 .sw out geom tags;
