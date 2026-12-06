@@ -5,6 +5,7 @@ const OVERPASS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
 ];
 const CACHE_TTL = 12 * 3600 * 1000;
 const MOTORWAY = '["highway"="motorway"]';
@@ -68,9 +69,12 @@ function buildQuery(r) {
   }
   q += `.roads out geom tags;
 nwr(around.roads:${SEARCH_DIST})["highway"~"^(services|rest_area)$"]->.svc;
-way.svc out geom tags;
-node.svc out tags;
-rel.svc out center tags;
+way.svc->.sw;
+.sw out geom tags;
+node.svc->.sn;
+.sn out tags;
+rel.svc->.sr;
+.sr out center tags;
 nwr(around.roads:${SEARCH_DIST})["amenity"="charging_station"];
 out center tags;`;
   return q;

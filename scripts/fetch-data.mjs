@@ -41,12 +41,15 @@ async function query(q) {
           headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "ev-chargers-map/1.0" },
           signal: AbortSignal.timeout(180_000),
         });
-        if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`);
+        if (!res.ok) {
+          const body = (await res.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+          throw new Error(`${url} → HTTP ${res.status}: ${body.slice(0, 300)}`);
+        }
         const data = await res.json();
         if (!data.elements?.some(e => e.type === "way" && e.tags?.highway === "motorway"))
           throw new Error(`${url} → odpoveď bez diaľnice`);
         return data;
-      } catch (e) { lastErr = e; console.warn("  ", e.message); }
+      } catch (e) { lastErr = e; console.warn("  ", e.message, e.cause ? `(${e.cause.code || e.cause.message})` : ""); }
     }
     await new Promise(r => setTimeout(r, 30_000));
   }
