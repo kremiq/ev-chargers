@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="2.2.1">
+<meta name="app-version" content="2.2.2">
 <title>Nabíjačky na diaľnici</title>
 <meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Liptov a D2/D1 Bratislava – Praha.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -27,6 +27,7 @@
   html, body { height: 100%; margin: 0; }
   body { background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   #map { position: absolute; inset: 0; }
+  .tiles-light { filter: grayscale(1) brightness(1.08) contrast(.85); }
 
   .panel {
     position: absolute; top: 12px; left: 56px; z-index: 1000; width: 340px;
@@ -103,19 +104,21 @@ const SVC_EDGE_DIST = 80;     // m – nabíjačka v areáli odpočívadla (aleb
 const SVC_POINT_DIST = 250;   // m – odpočívadlo zakreslené len ako bod
 // ---------- mapa ----------
 const map = L.map("map", { minZoom: 6, maxZoom: 19 }).fitBounds(ROUTES.liptov.bounds);
+// len podklady bez API kľúča (CARTO už kľúč vyžaduje a namiesto mapy ukazuje „API KEY REQUIRED“)
+const OSM_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const baseLayers = {
-  "OpenStreetMap": L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  }),
-  "Svetlá (CARTO)": L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-    maxZoom: 19, subdomains: "abcd",
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-  }),
+  "OpenStreetMap": L.tileLayer(OSM_URL, { maxZoom: 19, attribution: OSM_ATTR }),
+  "Svetlá (OSM)": L.tileLayer(OSM_URL, { maxZoom: 19, attribution: OSM_ATTR, className: "tiles-light" }),
   "Satelit (Esri)": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
     maxZoom: 19, attribution: "Tiles &copy; Esri",
   }),
 };
-baseLayers["Svetlá (CARTO)"].addTo(map);
+const BASE_KEY = "ev-base-layer";
+let baseName = "OpenStreetMap";
+try { if (baseLayers[localStorage.getItem(BASE_KEY)]) baseName = localStorage.getItem(BASE_KEY); } catch {}
+baseLayers[baseName].addTo(map);
+map.on("baselayerchange", e => { try { localStorage.setItem(BASE_KEY, e.name); } catch {} });
 L.control.layers(baseLayers, null, { position: "topright" }).addTo(map);
 L.control.scale({ imperial: false }).addTo(map);
 
