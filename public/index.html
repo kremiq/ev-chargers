@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="2.4.1">
+<meta name="app-version" content="2.5.0">
 <title>Nabíjačky na diaľnici</title>
 <meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Košice a D2/D1 Bratislava – Praha.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -55,6 +55,9 @@
   .legend { display: grid; gap: 4px; margin-top: 8px; font-size: 13px; }
   .legend div { display: flex; align-items: center; gap: 8px; }
   .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); flex: none; background: var(--on); }
+  .dot.fast { background: #0a8f3c; } .dot.slow { background: #1f6fd1; } .dot.unk { background: #8a8a92; }
+  .legend label { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+  .swatch.border { background: repeating-linear-gradient(90deg, #1f6fd1 0 4px, transparent 4px 7px); height: 2px; }
   .swatch { width: 18px; height: 4px; border-radius: 2px; background: var(--road); flex: none; }
   #status { padding: 8px 14px; font-size: 13px; }
   #status.err { color: #d0342c; }
@@ -86,12 +89,13 @@
       <h1 id="title">Nabíjačky na diaľnici</h1>
       <button class="toggle" id="collapse" title="Zbaliť/rozbaliť">▾</button>
     </div>
-    <div class="routes-label">Trasa z Bratislavy</div>
-    <div class="routes" role="group" aria-label="Trasa z Bratislavy">
-      <button data-route="kosice" aria-pressed="true">Košice<small>D1</small></button>
-      <button data-route="praha" aria-pressed="false">Praha<small>D2 · D1 CZ</small></button>
+    <div class="routes-label">Zobraziť</div>
+    <div class="routes" role="group" aria-label="Trasa alebo mesto">
+      <button data-route="kosice" aria-pressed="true">BA – Košice<small>D1</small></button>
+      <button data-route="praha" aria-pressed="false">BA – Praha<small>D2 · D1 CZ</small></button>
+      <button data-route="bratislava" aria-pressed="false">Bratislava<small>všetky</small></button>
     </div>
-    <p>Len nabíjačky priamo na diaľnici – na odpočívadlách a čerpacích staniciach, kam sa dá zájsť bez zídenia z diaľnice. Dáta: OpenStreetMap, obnovované denne.</p>
+    <p id="note"></p>
     <div class="legend" id="legend"></div>
   </header>
   <div id="status">Načítavam…</div>
@@ -104,7 +108,7 @@
 const SVC_EDGE_DIST = 80;     // m – nabíjačka v areáli odpočívadla (alebo do 80 m od jeho hranice)
 const SVC_POINT_DIST = 250;   // m – odpočívadlo zakreslené len ako bod
 // ---------- mapa ----------
-const map = L.map("map", { minZoom: 6, maxZoom: 19 }).fitBounds(ROUTES.kosice.bounds);
+const map = L.map("map", { minZoom: 6, maxZoom: 19, preferCanvas: true }).fitBounds(ROUTES.kosice.bounds);
 // len podklady bez API kľúča (CARTO už kľúč vyžaduje a namiesto mapy ukazuje „API KEY REQUIRED“)
 const OSM_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
@@ -246,15 +250,13 @@ function chainageFn(waypoints) {
 // 1) data/<trasa>.json – vopred stiahnuté dáta (GitHub Action raz denne), načítajú sa hneď
 // 2) posledná živá odpoveď uložená v prehliadači
 // 3) živý dotaz do Overpass API (pomalé, len ako záloha)
-const hasMotorway = d => d && Array.isArray(d.elements) &&
-  d.elements.some(e => e.type === "way" && e.tags?.highway === "motorway");
 
 async function fetchData(id, onSlow) {
   try {
     const res = await fetch("data/" + id + ".json");
     if (res.ok) {
       const json = await res.json();
-      if (hasMotorway(json)) return { data: json, cachedAt: Date.parse(json.generated) || Date.now() };
+      if (isValidData(ROUTES[id], json)) return { data: json, cachedAt: Date.parse(json.generated) || Date.now() };
     }
   } catch (e) { console.warn("data/" + id + ".json", e); }
 
@@ -276,7 +278,7 @@ async function fetchData(id, onSlow) {
       });
       if (!res.ok) throw new Error(url + " → HTTP " + res.status);
       const data = await res.json();
-      if (!hasMotorway(data)) throw new Error(url + " → prázdna odpoveď");
+      if (!isValidData(ROUTES[id], data)) throw new Error(url + " → prázdna odpoveď");
       try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), data })); } catch {}
       return { data, cachedAt: Date.now() };
     } catch (e) { lastErr = e; console.warn(e); }
@@ -330,10 +332,12 @@ function splitLine(pts, keep) {
 
 const COUNTRY_NAMES = { SK: "Slovensko", CZ: "Česko" };
 
-function render(id, { data, cachedAt }) {
+function render(id, res) {
   const r = ROUTES[id];
   layer.clearLayers();
   listEl.innerHTML = "";
+  if (r.type === "city") return renderCity(r, res);
+  const { data, cachedAt } = res;
 
   // trasa diaľnice
   const roadLines = [], byCountry = {};
@@ -442,6 +446,104 @@ function render(id, { data, cachedAt }) {
   if (roadLines.length) map.fitBounds(L.latLngBounds(roadLines.flat()), { padding: [20, 20] });
 }
 
+// ---------- Bratislava: všetky nabíjačky v meste ----------
+const DEFAULT_NOTE = "Len nabíjačky priamo na diaľnici – na odpočívadlách a čerpacích staniciach, kam sa dá zájsť bez zídenia z diaľnice. Dáta: OpenStreetMap, obnovované denne.";
+const CITY_CATS = {
+  fast: { label: "Rýchle DC (od 50 kW)", color: "#0a8f3c" },
+  slow: { label: "Pomalšie (do 50 kW)", color: "#1f6fd1" },
+  unk:  { label: "Výkon neuvedený", color: "#8a8a92" },
+};
+
+function address(t) {
+  const street = [t["addr:street"] || t["addr:place"], t["addr:housenumber"]].filter(Boolean).join(" ");
+  const part = t["addr:suburb"] || t["addr:district"] || "";
+  return [street, part].filter(Boolean).join(", ");
+}
+
+function renderCity(r, { data, cachedAt }) {
+  // hranica mesta
+  const border = [];
+  for (const e of data.elements) {
+    if (e.type !== "relation" || !e.members) continue;
+    for (const m of e.members) if (m.geometry) border.push(m.geometry.map(g => [g.lat, g.lon]));
+  }
+  if (border.length) {
+    L.polyline(border, { color: "#1f6fd1", weight: 2, opacity: 0.8, dashArray: "4 4", interactive: false }).addTo(layer);
+  }
+
+  const seen = new Set(), items = [];
+  for (const e of data.elements) {
+    if (!e.tags || e.tags.amenity !== "charging_station") continue;
+    const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+    if (lat == null) continue;
+    const key = lat.toFixed(5) + "," + lon.toFixed(5);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const info = describe(e.tags);
+    const cat = info.maxKw == null ? "unk" : info.maxKw >= 50 ? "fast" : "slow";
+    items.push({ e, lat, lon, cat, info, addr: address(e.tags), priv: /^(private|no)$/.test(e.tags.access || "") });
+  }
+  const order = { fast: 0, slow: 1, unk: 2 };
+  items.sort((a, b) => order[a.cat] - order[b.cat] || (b.info.maxKw || 0) - (a.info.maxKw || 0) ||
+    a.info.name.localeCompare(b.info.name, "sk"));
+
+  const groups = {}, counts = {};
+  for (const c of Object.keys(CITY_CATS)) { groups[c] = L.layerGroup().addTo(layer); counts[c] = 0; }
+
+  for (const it of items) {
+    counts[it.cat]++;
+    const i = it.info, cat = CITY_CATS[it.cat];
+    const rows = [
+      it.addr && ["Adresa", it.addr],
+      i.operator && ["Prevádzkovateľ", i.operator],
+      i.maxKw && ["Max. výkon", Math.round(i.maxKw) + " kW"],
+      i.sockets.length && ["Konektory", i.sockets.join("<br>")],
+      i.capacity && ["Počet miest", i.capacity],
+      i.fee && ["Poplatok", i.fee],
+      i.hours && ["Otvorené", i.hours],
+      i.access && ["Prístup", i.access],
+    ].filter(Boolean);
+    const osmUrl = `https://www.openstreetmap.org/${it.e.type}/${it.e.id}`;
+    const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${it.lat},${it.lon}`;
+    const html = `<b>${esc(i.name)}</b><br><span style="color:${cat.color}">${cat.label}</span>${it.priv ? " · <b>súkromná</b>" : ""}
+      <table>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${k === "Konektory" ? v.split("<br>").map(esc).join("<br>") : esc(v)}</td></tr>`).join("")}</table>
+      <div style="margin-top:6px"><a href="${navUrl}" target="_blank" rel="noopener">Navigovať</a> · <a href="${osmUrl}" target="_blank" rel="noopener">OSM</a></div>`;
+
+    const m = L.circleMarker([it.lat, it.lon], {
+      radius: it.cat === "fast" ? 7.5 : 6, color: "#fff", weight: 2,
+      fillColor: cat.color, fillOpacity: it.priv ? 0.45 : 1,
+    }).bindPopup(html).bindTooltip(esc(i.name));
+    groups[it.cat].addLayer(m);
+
+    const li = document.createElement("li");
+    li.dataset.cat = it.cat;
+    const sub = [i.maxKw ? Math.round(i.maxKw) + " kW" : "", i.operator && i.operator !== i.name ? i.operator : "",
+      it.addr, it.priv ? "súkromná" : ""].filter(Boolean).join(" · ");
+    li.innerHTML = `<span class="dot ${it.cat}"></span><div><div class="t">${esc(i.name)}</div>
+      <div class="s">${esc(sub)}</div></div>`;
+    li.addEventListener("click", () => {
+      if (!layer.hasLayer(groups[it.cat])) layer.addLayer(groups[it.cat]);
+      map.setView([it.lat, it.lon], 17);
+      m.openPopup();
+    });
+    listEl.appendChild(li);
+  }
+
+  legendEl.innerHTML = Object.entries(CITY_CATS).map(([c, d]) =>
+    `<label><input type="checkbox" data-cat="${c}" checked><span class="dot ${c}"></span> ${d.label} (${counts[c]})</label>`).join("") +
+    (border.length ? `<div><span class="swatch border"></span> Hranica mesta</div>` : "");
+  legendEl.querySelectorAll("input[data-cat]").forEach(cb => cb.addEventListener("change", () => {
+    const c = cb.dataset.cat;
+    if (cb.checked) layer.addLayer(groups[c]); else layer.removeLayer(groups[c]);
+    listEl.querySelectorAll(`li[data-cat="${c}"]`).forEach(li => li.hidden = !cb.checked);
+  }));
+
+  const when = new Date(cachedAt).toLocaleString("sk-SK");
+  statusEl.textContent = `${items.length} nabíjačiek v Bratislave (${counts.fast} rýchlych) · dáta OSM z ${when}`;
+  const pts = border.length ? border.flat() : items.map(it => [it.lat, it.lon]);
+  if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [20, 20] });
+}
+
 // ---------- prepínanie trás ----------
 let current = null, loadSeq = 0;
 function load(id) {
@@ -449,7 +551,8 @@ function load(id) {
   current = id;
   const seq = ++loadSeq;
   const r = ROUTES[id];
-  document.title = "Nabíjačky na diaľnici: " + r.title;
+  document.title = (r.type === "city" ? "Nabíjačky: " : "Nabíjačky na diaľnici: ") + r.title;
+  document.getElementById("note").textContent = r.note || DEFAULT_NOTE;
   document.getElementById("title").textContent = "Nabíjačky: " + r.title;
   routeButtons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.route === id)));
   if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + id);
@@ -459,9 +562,9 @@ function load(id) {
   legendEl.innerHTML = "";
   map.fitBounds(r.bounds);
   statusEl.className = "";
-  statusEl.textContent = `Načítavam trasu ${r.title}…`;
+  statusEl.textContent = `Načítavam ${r.title}…`;
   fetchData(id, () => {
-    if (seq === loadSeq) statusEl.textContent = `Načítavam trasu ${r.title} živo z OpenStreetMap… (môže trvať 10–30 s)`;
+    if (seq === loadSeq) statusEl.textContent = `Načítavam ${r.title} živo z OpenStreetMap… (môže trvať 10–30 s)`;
   }).then(res => { if (seq === loadSeq) render(id, res); }).catch(err => {
     if (seq !== loadSeq) return;
     console.error(err);

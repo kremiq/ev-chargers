@@ -31,6 +31,13 @@ const ROUTES = {
       ["Branisko", 49.000, 20.880], ["Prešov", 48.990, 21.240], ["Košice", 48.790, 21.300],
     ],
   },
+  bratislava: {
+    type: "city",
+    title: "Bratislava",
+    wikidata: "Q1780", // hlavné mesto SR Bratislava – hranica mesta v OSM
+    bounds: [[48.0, 16.95], [48.27, 17.25]],
+    note: "Všetky nabíjačky v Bratislave (v hraniciach mesta), aj súkromné. Dáta: OpenStreetMap, obnovované denne.",
+  },
   praha: {
     title: "Bratislava – Praha",
     legend: "Diaľnica D2 (SK) · dálnice D2 a D1 (CZ)",
@@ -58,6 +65,14 @@ const ROUTES = {
 };
 
 function buildQuery(r) {
+  if (r.type === "city") {
+    return `[out:json][timeout:120];
+area["wikidata"="${r.wikidata}"]["boundary"="administrative"]->.city;
+rel(pivot.city)->.b;
+.b out geom;
+nwr(area.city)["amenity"="charging_station"];
+out center tags;`;
+  }
   const areas = [...new Set(r.roads.map(x => x[0]))];
   let q = `[out:json][timeout:120];\n`;
   for (const c of areas) q += `area["ISO3166-1"="${c}"][admin_level=2]->.a${c};\n`;
@@ -79,4 +94,11 @@ out center tags;`;
   return q;
 }
 
-globalThis.EV_ROUTES = { ROUTES, buildQuery, OVERPASS };
+// sú dáta použiteľné? (prázdna alebo chybná odpoveď Overpass sa nesmie uložiť)
+function isValidData(r, d) {
+  if (!d || !Array.isArray(d.elements)) return false;
+  if (r.type === "city") return d.elements.some(e => e.tags?.amenity === "charging_station");
+  return d.elements.some(e => e.type === "way" && e.tags?.highway === "motorway");
+}
+
+globalThis.EV_ROUTES = { ROUTES, buildQuery, OVERPASS, isValidData };

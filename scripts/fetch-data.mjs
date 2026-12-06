@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stiahne trasy a nabíjačky z Overpass API a uloží ich do public/data/<trasa>.json,
 // aby ich stránka nemusela pri každej návšteve pýtať živo (10–30 s).
-// Použitie: node scripts/fetch-data.mjs [kosice praha]
+// Použitie: node scripts/fetch-data.mjs [kosice bratislava praha]
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ import vm from "node:vm";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ctx = { globalThis: {} };
 vm.runInNewContext(readFileSync(join(root, "public/routes.js"), "utf8"), ctx);
-const { ROUTES, buildQuery, OVERPASS } = ctx.globalThis.EV_ROUTES;
+const { ROUTES, buildQuery, OVERPASS, isValidData } = ctx.globalThis.EV_ROUTES;
 
 const round = v => Math.round(v * 1e5) / 1e5;
 const pick = (t, keys) => Object.fromEntries(keys.filter(k => t[k] != null).map(k => [k, t[k]]));
@@ -22,15 +22,21 @@ function slim(data) {
     const out = { type: e.type, id: e.id };
     if (t.amenity === "charging_station" || !/^(node|way|relation)$/.test(e.type)) out.tags = t;
     else if (/^(services|rest_area)$/.test(t.highway || "")) out.tags = pick(t, ["highway", "name", "brand", "operator"]);
+    else if (t.boundary) out.tags = pick(t, ["boundary", "name"]);
     else out.tags = pick(t, ["highway", "ref"]);
     if (e.lat != null) { out.lat = round(e.lat); out.lon = round(e.lon); }
     if (e.center) out.center = { lat: round(e.center.lat), lon: round(e.center.lon) };
     if (e.geometry) out.geometry = e.geometry.map(g => ({ lat: round(g.lat), lon: round(g.lon) }));
+    // hranica mesta – len vonkajšie čiary
+    if (e.members) out.members = e.members
+      .filter(m => m.type === "way" && m.role !== "inner" && m.geometry)
+      .map(m => ({ geometry: m.geometry.map(g => ({ lat: round(g.lat), lon: round(g.lon) })) }));
     return out;
   });
 }
 
-async function query(q) {
+async function query(r) {
+  const q = buildQuery(r);
   let lastErr;
   for (let attempt = 0; attempt < 4; attempt++) {
     for (const url of OVERPASS) {
@@ -46,8 +52,7 @@ async function query(q) {
           throw new Error(`${url} → HTTP ${res.status}: ${body.slice(0, 300)}`);
         }
         const data = await res.json();
-        if (!data.elements?.some(e => e.type === "way" && e.tags?.highway === "motorway"))
-          throw new Error(`${url} → odpoveď bez diaľnice`);
+        if (!isValidData(r, data)) throw new Error(`${url} → prázdna odpoveď`);
         return data;
       } catch (e) { lastErr = e; console.warn("  ", e.message, e.cause ? `(${e.cause.code || e.cause.message})` : ""); }
     }
@@ -62,7 +67,7 @@ let failed = 0;
 for (const id of ids) {
   console.log(`${id}: sťahujem…`);
   try {
-    const data = await query(buildQuery(ROUTES[id]));
+    const data = await query(ROUTES[id]);
     const elements = slim(data);
     const chargers = elements.filter(e => e.tags.amenity === "charging_station").length;
     const file = join(root, "public/data", id + ".json");
