@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stiahne trasy a nabíjačky z Overpass API a uloží ich do public/data/<trasa>.json,
 // aby ich stránka nemusela pri každej návšteve pýtať živo (10–30 s).
-// Použitie: node scripts/fetch-data.mjs [kosice bratislava praha]
+// Použitie: node scripts/fetch-data.mjs [kosice praha bratislava slovensko]
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,19 @@ const { ROUTES, buildQuery, OVERPASS, isValidData } = ctx.globalThis.EV_ROUTES;
 
 const round = v => Math.round(v * 1e5) / 1e5;
 const pick = (t, keys) => Object.fromEntries(keys.filter(k => t[k] != null).map(k => [k, t[k]]));
+
+// zriedi body čiary na ~100 m (štátna hranica má inak desaťtisíce bodov)
+function thin(pts, minM = 100) {
+  if (pts.length < 3) return pts;
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = out[out.length - 1], b = pts[i];
+    const dy = (b.lat - a.lat) * 110540, dx = (b.lon - a.lon) * 111320 * Math.cos(b.lat * Math.PI / 180);
+    if (Math.hypot(dx, dy) >= minM) out.push(b);
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
 
 // ponechá len to, čo stránka potrebuje, a zaokrúhli súradnice (~1 m)
 function slim(data) {
@@ -30,7 +43,7 @@ function slim(data) {
     // hranica mesta – len vonkajšie čiary
     if (e.members) out.members = e.members
       .filter(m => m.type === "way" && m.role !== "inner" && m.geometry)
-      .map(m => ({ geometry: m.geometry.map(g => ({ lat: round(g.lat), lon: round(g.lon) })) }));
+      .map(m => ({ geometry: thin(m.geometry).map(g => ({ lat: round(g.lat), lon: round(g.lon) })) }));
     return out;
   });
 }

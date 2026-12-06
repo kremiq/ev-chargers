@@ -36,7 +36,19 @@ const ROUTES = {
     title: "Bratislava",
     wikidata: "Q1780", // hlavné mesto SR Bratislava – hranica mesta v OSM
     bounds: [[48.0, 16.95], [48.27, 17.25]],
+    place: "v Bratislave",
+    borderLabel: "Hranica mesta",
     note: "Všetky nabíjačky v Bratislave (v hraniciach mesta), aj súkromné. Dáta: OpenStreetMap, obnovované denne.",
+  },
+  slovensko: {
+    type: "city",
+    title: "Slovensko",
+    wikidata: "Q214", // Slovenská republika – štátna hranica v OSM
+    bounds: [[47.7, 16.8], [49.65, 22.6]],
+    place: "na Slovensku",
+    borderLabel: "Hranica Slovenska",
+    showCity: true,
+    note: "Všetky nabíjačky na Slovensku, aj súkromné. Dáta: OpenStreetMap, obnovované denne.",
   },
   praha: {
     title: "Bratislava – Praha",

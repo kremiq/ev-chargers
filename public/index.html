@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="2.5.0">
+<meta name="app-version" content="2.6.0">
 <title>Nabíjačky na diaľnici</title>
 <meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Košice a D2/D1 Bratislava – Praha.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -89,11 +89,15 @@
       <h1 id="title">Nabíjačky na diaľnici</h1>
       <button class="toggle" id="collapse" title="Zbaliť/rozbaliť">▾</button>
     </div>
-    <div class="routes-label">Zobraziť</div>
-    <div class="routes" role="group" aria-label="Trasa alebo mesto">
+    <div class="routes-label">Nabíjačky priamo na diaľnici</div>
+    <div class="routes" role="group" aria-label="Trasa po diaľnici">
       <button data-route="kosice" aria-pressed="true">BA – Košice<small>D1</small></button>
       <button data-route="praha" aria-pressed="false">BA – Praha<small>D2 · D1 CZ</small></button>
-      <button data-route="bratislava" aria-pressed="false">Bratislava<small>všetky</small></button>
+    </div>
+    <div class="routes-label">Všetky nabíjačky</div>
+    <div class="routes" role="group" aria-label="Všetky nabíjačky v oblasti">
+      <button data-route="bratislava" aria-pressed="false">Bratislava</button>
+      <button data-route="slovensko" aria-pressed="false">Slovensko</button>
     </div>
     <p id="note"></p>
     <div class="legend" id="legend"></div>
@@ -454,9 +458,10 @@ const CITY_CATS = {
   unk:  { label: "Výkon neuvedený", color: "#8a8a92" },
 };
 
-function address(t) {
+function address(t, withCity) {
   const street = [t["addr:street"] || t["addr:place"], t["addr:housenumber"]].filter(Boolean).join(" ");
-  const part = t["addr:suburb"] || t["addr:district"] || "";
+  const part = withCity ? (t["addr:city"] || t["addr:municipality"] || t["addr:suburb"] || "")
+                        : (t["addr:suburb"] || t["addr:district"] || "");
   return [street, part].filter(Boolean).join(", ");
 }
 
@@ -481,7 +486,7 @@ function renderCity(r, { data, cachedAt }) {
     seen.add(key);
     const info = describe(e.tags);
     const cat = info.maxKw == null ? "unk" : info.maxKw >= 50 ? "fast" : "slow";
-    items.push({ e, lat, lon, cat, info, addr: address(e.tags), priv: /^(private|no)$/.test(e.tags.access || "") });
+    items.push({ e, lat, lon, cat, info, addr: address(e.tags, r.showCity), priv: /^(private|no)$/.test(e.tags.access || "") });
   }
   const order = { fast: 0, slow: 1, unk: 2 };
   items.sort((a, b) => order[a.cat] - order[b.cat] || (b.info.maxKw || 0) - (a.info.maxKw || 0) ||
@@ -531,7 +536,7 @@ function renderCity(r, { data, cachedAt }) {
 
   legendEl.innerHTML = Object.entries(CITY_CATS).map(([c, d]) =>
     `<label><input type="checkbox" data-cat="${c}" checked><span class="dot ${c}"></span> ${d.label} (${counts[c]})</label>`).join("") +
-    (border.length ? `<div><span class="swatch border"></span> Hranica mesta</div>` : "");
+    (border.length ? `<div><span class="swatch border"></span> ${esc(r.borderLabel || "Hranica")}</div>` : "");
   legendEl.querySelectorAll("input[data-cat]").forEach(cb => cb.addEventListener("change", () => {
     const c = cb.dataset.cat;
     if (cb.checked) layer.addLayer(groups[c]); else layer.removeLayer(groups[c]);
@@ -539,7 +544,7 @@ function renderCity(r, { data, cachedAt }) {
   }));
 
   const when = new Date(cachedAt).toLocaleString("sk-SK");
-  statusEl.textContent = `${items.length} nabíjačiek v Bratislave (${counts.fast} rýchlych) · dáta OSM z ${when}`;
+  statusEl.textContent = `${items.length} nabíjačiek ${r.place || ""} (${counts.fast} rýchlych) · dáta OSM z ${when}`;
   const pts = border.length ? border.flat() : items.map(it => [it.lat, it.lon]);
   if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [20, 20] });
 }
