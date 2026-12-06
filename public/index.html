@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="app-version" content="2.0.0">
+<title>Nabíjačky na diaľnici</title>
+<meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Liptov a D2/D1 Bratislava – Praha.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1d1d1f; --muted: #6b6b70;
+    --panel: rgba(255,255,255,0.97); --border: #d9d9de; --hover: #f0f0f3;
+    --on: #0a8f3c; --road: #e8590c; --gap: #9a5bd0; --accent: #1f6fd1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111114; --fg: #f2f2f5; --muted: #a0a0a8;
+      --panel: rgba(28,28,32,0.97); --border: #3a3a40; --hover: #2a2a30;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111114; --fg: #f2f2f5; --muted: #a0a0a8;
+    --panel: rgba(28,28,32,0.97); --border: #3a3a40; --hover: #2a2a30;
+  }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #map { position: absolute; inset: 0; }
+
+  .panel {
+    position: absolute; top: 12px; left: 56px; z-index: 1000; width: 340px;
+    max-width: calc(100vw - 80px); max-height: calc(100vh - 48px);
+    display: flex; flex-direction: column;
+    background: var(--panel); color: var(--fg); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.15);
+  }
+  .panel header { padding: 12px 14px 8px; border-bottom: 1px solid var(--border); }
+  .panel h1 { font-size: 15px; margin: 0 0 4px; }
+  .panel p { margin: 4px 0; color: var(--muted); font-size: 12px; }
+
+  .routes { display: flex; margin: 8px 0 4px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .routes button {
+    flex: 1; border: 0; background: transparent; color: var(--fg); padding: 7px 6px; cursor: pointer;
+    font: 600 13px/1.2 system-ui, sans-serif;
+  }
+  .routes button + button { border-left: 1px solid var(--border); }
+  .routes button small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .routes button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .routes button[aria-pressed="true"] small { color: rgba(255,255,255,.85); }
+  .routes button:disabled { cursor: progress; }
+
+  .legend { display: grid; gap: 4px; margin-top: 8px; font-size: 13px; }
+  .legend div { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); flex: none; background: var(--on); }
+  .swatch { width: 18px; height: 4px; border-radius: 2px; background: var(--road); flex: none; }
+  .swatch.dash { background: repeating-linear-gradient(90deg, var(--gap) 0 5px, transparent 5px 9px); }
+  #status { padding: 8px 14px; font-size: 13px; }
+  #status.err { color: #d0342c; }
+  #list { list-style: none; margin: 0; padding: 0 0 6px; overflow-y: auto; border-top: 1px solid var(--border); }
+  #list li { padding: 7px 14px; cursor: pointer; display: flex; gap: 8px; align-items: flex-start; }
+  #list li:hover { background: var(--hover); }
+  #list li.sep { cursor: default; padding: 8px 14px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  #list li.sep:hover { background: none; }
+  #list .dot { margin-top: 4px; }
+  #list .t { font-weight: 600; }
+  #list .s { color: var(--muted); font-size: 12px; }
+  .toggle { border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer; padding: 0; }
+  .panel.collapsed #list, .panel.collapsed .legend, .panel.collapsed header p { display: none; }
+  button.retry { margin-left: 6px; }
+
+  .leaflet-popup-content { font: 13px/1.45 system-ui, sans-serif; min-width: 220px; }
+  .leaflet-popup-content b { font-size: 14px; }
+  .leaflet-popup-content table { border-collapse: collapse; margin-top: 4px; }
+  .leaflet-popup-content td { padding: 1px 8px 1px 0; vertical-align: top; }
+  .leaflet-popup-content td:first-child { color: #6b6b70; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="panel" id="panel">
+  <header>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+      <h1 id="title">Nabíjačky na diaľnici</h1>
+      <button class="toggle" id="collapse" title="Zbaliť/rozbaliť">▾</button>
+    </div>
+    <div class="routes" role="group" aria-label="Trasa">
+      <button data-route="liptov" aria-pressed="true">Bratislava – Liptov<small>D1</small></button>
+      <button data-route="praha" aria-pressed="false">Bratislava – Praha<small>D2 · D2 CZ · D1 CZ</small></button>
+    </div>
+    <p>Len nabíjačky priamo na diaľnici – na odpočívadlách a čerpacích staniciach, kam sa dá zájsť bez zídenia z diaľnice. Dáta: OpenStreetMap, načítané živo.</p>
+    <div class="legend" id="legend"></div>
+  </header>
+  <div id="status">Načítavam…</div>
+  <ul id="list"></ul>
+</div>
+
+<script>
+// ---------- nastavenia ----------
+const SVC_EDGE_DIST = 80;     // m – nabíjačka v areáli odpočívadla (alebo do 80 m od jeho hranice)
+const SVC_POINT_DIST = 250;   // m – odpočívadlo zakreslené len ako bod
+const ROAD_DIST = 150;        // m – nabíjačka tesne pri vozovke diaľnice (odpočívadlo bez zakresleného areálu)
+const SEARCH_DIST = 400;      // m – okruh hľadania okolo diaľnice v Overpass
+const OVERPASS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+];
+const CACHE_TTL = 12 * 3600 * 1000;
+const MOTORWAY = '["highway"="motorway"]';
+
+const ROUTES = {
+  liptov: {
+    title: "Bratislava – Liptov",
+    legend: "Diaľnica D1",
+    bounds: [[47.95, 17.0], [49.3, 20.05]],
+    // [krajina, ref, bbox (J,Z,S,V), filter bodu]
+    roads: [
+      ["SK", "D1", "47.70,16.80,49.65,20.03", p => p[1] <= 20.03],
+    ],
+    gap: { country: "SK", ref: "18", bbox: "48.98,18.95,49.20,19.48", label: "Nedokončený úsek D1 (jazdí sa po I/18)" },
+    waypoints: [
+      ["Bratislava", 48.140, 17.135], ["Bratislava-Vajnory", 48.195, 17.200], ["Senec", 48.215, 17.380],
+      ["Trnava", 48.360, 17.570], ["Piešťany", 48.585, 17.810], ["Nové Mesto nad Váhom", 48.745, 17.840],
+      ["Trenčín", 48.890, 18.030], ["Ilava / Dubnica", 49.000, 18.180], ["Púchov", 49.110, 18.320],
+      ["Považská Bystrica", 49.130, 18.430], ["Žilina", 49.215, 18.650], ["Lietavská Lúčka", 49.170, 18.740],
+      ["Martin / Vrútky", 49.115, 18.910], ["Turany", 49.135, 19.050], ["Ružomberok", 49.080, 19.300],
+      ["Ivachnová", 49.100, 19.420], ["Liptovský Mikuláš", 49.090, 19.600], ["Liptovský Hrádok", 49.040, 19.720],
+      ["Važec", 49.050, 19.980],
+    ],
+  },
+  praha: {
+    title: "Bratislava – Praha",
+    legend: "Diaľnica D2 (SK) · dálnice D2 a D1 (CZ)",
+    bounds: [[48.1, 14.4], [50.1, 17.3]],
+    roads: [
+      // D2 z Bratislavy (Lafranconi) na sever po hranicu pri Kútoch – bez úseku na juh k Maďarsku
+      ["SK", "D2", "48.14,16.85,48.80,17.25", p => p[0] >= 48.142],
+      // D2 Břeclav – Brno
+      ["CZ", "D2", "48.60,16.55,49.20,17.10", () => true],
+      // D1 Brno – Praha (bez pokračovania z Brna na Ostravu)
+      ["CZ", "D1", "49.05,14.40,50.10,16.80", p => p[1] <= 16.675],
+    ],
+    waypoints: [
+      ["Bratislava", 48.145, 17.100], ["Bratislava-Lamač", 48.190, 17.050], ["Stupava", 48.275, 17.030],
+      ["Malacky", 48.440, 17.020], ["Kúty", 48.660, 17.030], ["Břeclav", 48.760, 16.880],
+      ["Hustopeče", 48.940, 16.730], ["Brno", 49.150, 16.660], ["Brno-západ", 49.170, 16.500],
+      ["Velká Bíteš", 49.290, 16.220], ["Velké Meziříčí", 49.350, 16.010], ["Měřín", 49.390, 15.890],
+      ["Jihlava", 49.430, 15.620], ["Humpolec", 49.540, 15.380], ["Loket", 49.650, 15.130],
+      ["Soutice", 49.730, 15.050], ["Hvězdonice", 49.870, 14.800], ["Mirošovice", 49.910, 14.700],
+      ["Praha", 50.030, 14.500],
+    ],
+    // zoznam rozdeliť podľa štátu
+    byCountry: true,
+  },
+};
+
+function buildQuery(r) {
+  const areas = [...new Set(r.roads.map(x => x[0]).concat(r.gap ? [r.gap.country] : []))];
+  let q = `[out:json][timeout:120];\n`;
+  for (const c of areas) q += `area["ISO3166-1"="${c}"][admin_level=2]->.a${c};\n`;
+  r.roads.forEach(([c, ref, bbox], i) =>
+    q += `way(area.a${c})${MOTORWAY}["ref"~"(^|;)${ref}(;|$)"](${bbox})->.r${i};\n`);
+  q += `(${r.roads.map((_, i) => `.r${i};`).join(" ")})->.roads;\n`;
+  if (r.gap) {
+    q += `way(area.a${r.gap.country})["highway"~"^(trunk|primary)$"]["ref"~"(^|;)${r.gap.ref}(;|$)"](${r.gap.bbox})->.gap;\n`;
+    q += `.gap out geom tags;\n`;
+  }
+  q += `.roads out geom tags;
+nwr(around.roads:${SEARCH_DIST})["highway"~"^(services|rest_area)$"]->.svc;
+way.svc out geom tags;
+node.svc out tags;
+rel.svc out center tags;
+nwr(around.roads:${SEARCH_DIST})["amenity"="charging_station"];
+out center tags;`;
+  return q;
+}
+
+// ---------- mapa ----------
+const map = L.map("map", { minZoom: 6, maxZoom: 19 }).fitBounds(ROUTES.liptov.bounds);
+const baseLayers = {
+  "OpenStreetMap": L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }),
+  "Svetlá (CARTO)": L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+    maxZoom: 19, subdomains: "abcd",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  }),
+  "Satelit (Esri)": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19, attribution: "Tiles &copy; Esri",
+  }),
+};
+baseLayers["Svetlá (CARTO)"].addTo(map);
+L.control.layers(baseLayers, null, { position: "topright" }).addTo(map);
+L.control.scale({ imperial: false }).addTo(map);
+
+const statusEl = document.getElementById("status");
+const listEl = document.getElementById("list");
+const legendEl = document.getElementById("legend");
+const routeButtons = document.querySelectorAll(".routes button");
+const layer = L.layerGroup().addTo(map);
+const CHARGER_COLOR = "#0a8f3c";
+
+document.getElementById("collapse").addEventListener("click", e => {
+  const p = document.getElementById("panel");
+  p.classList.toggle("collapsed");
+  e.target.textContent = p.classList.contains("collapsed") ? "▸" : "▾";
+});
+
+// ---------- geometria ----------
+// lokálna rovinná projekcia v metroch (dostatočne presná na vzdialenosti do pár km)
+const LAT0 = 49.3 * Math.PI / 180;
+const proj = (lat, lon) => [lon * 111320 * Math.cos(LAT0), lat * 110540];
+
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  let t = len2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return { d: Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy), t };
+}
+
+// segmenty polyline-ov projekčne + jednoduchá mriežka na zrýchlenie
+function buildIndex(lines) {
+  const CELL = 2500, grid = new Map(), segs = [];
+  for (const line of lines) {
+    for (let i = 1; i < line.length; i++) {
+      const a = proj(line[i - 1][0], line[i - 1][1]), b = proj(line[i][0], line[i][1]);
+      const idx = segs.push([a, b]) - 1;
+      const x0 = Math.floor(Math.min(a[0], b[0]) / CELL), x1 = Math.floor(Math.max(a[0], b[0]) / CELL);
+      const y0 = Math.floor(Math.min(a[1], b[1]) / CELL), y1 = Math.floor(Math.max(a[1], b[1]) / CELL);
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+        const k = x + ":" + y;
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(idx);
+      }
+    }
+  }
+  return function nearest(lat, lon) {
+    const p = proj(lat, lon), cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL);
+    let best = Infinity;
+    for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) {
+      for (const i of grid.get(x + ":" + y) || []) {
+        const d = segDist(p, segs[i][0], segs[i][1]).d;
+        if (d < best) best = d;
+      }
+    }
+    return best; // Infinity = ďalej než ~2.5 km
+  };
+}
+
+function inPolygon(p, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// odpočívadlá / čerpacie stanice na diaľnici (highway=services|rest_area)
+function buildServices(elements, distRoad) {
+  const areas = [], points = [];
+  for (const e of elements) {
+    if (!e.tags || !/^(services|rest_area)$/.test(e.tags.highway || "")) continue;
+    const name = e.tags.name || e.tags.brand || e.tags.operator || (e.tags.highway === "services" ? "Odpočívadlo s čerpacou stanicou" : "Odpočívadlo");
+    if (e.type === "way" && e.geometry && e.geometry.length > 2) {
+      // areál musí priliehať k diaľnici (nie napr. odpočívadlo na súbežnej ceste)
+      const g = e.geometry;
+      const touches = g.some((v, i) => distRoad(v.lat, v.lon) <= 200 ||
+        (i > 0 && distRoad((v.lat + g[i - 1].lat) / 2, (v.lon + g[i - 1].lon) / 2) <= 200));
+      if (!touches) continue;
+      areas.push({ name, poly: e.geometry.map(g => proj(g.lat, g.lon)) });
+    } else {
+      const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+      if (lat == null || distRoad(lat, lon) > 300) continue;
+      points.push({ name, p: proj(lat, lon) });
+    }
+  }
+  return function find(lat, lon) {
+    const p = proj(lat, lon);
+    for (const a of areas) {
+      if (inPolygon(p, a.poly)) return a.name;
+    }
+    let best = null, bd = Infinity;
+    for (const a of areas) {
+      for (let i = 1; i < a.poly.length; i++) {
+        const d = segDist(p, a.poly[i - 1], a.poly[i]).d;
+        if (d < bd) { bd = d; best = a.name; }
+      }
+    }
+    if (bd <= SVC_EDGE_DIST) return best;
+    for (const s of points) {
+      if (Math.hypot(p[0] - s.p[0], p[1] - s.p[1]) <= SVC_POINT_DIST) return s.name;
+    }
+    return null;
+  };
+}
+
+// poloha pozdĺž trasy podľa orientačných bodov (na zoradenie)
+function chainageFn(waypoints) {
+  const WP = waypoints.map(([n, lat, lon]) => ({ n, p: proj(lat, lon) }));
+  return function chainage(lat, lon) {
+    const p = proj(lat, lon);
+    let best = { d: Infinity, s: 0, near: WP[0].n, seg: 0 }, acc = 0;
+    for (let i = 1; i < WP.length; i++) {
+      const a = WP[i - 1].p, b = WP[i].p, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const r = segDist(p, a, b);
+      if (r.d < best.d) best = { d: r.d, s: acc + r.t * len, near: r.t < 0.5 ? WP[i - 1].n : WP[i].n, seg: i };
+      acc += len;
+    }
+    return best;
+  };
+}
+
+// ---------- dáta ----------
+async function fetchOverpass(id) {
+  const key = "ev-route-" + id + "-v2";
+  try {
+    const c = JSON.parse(localStorage.getItem(key) || "null");
+    if (c && Date.now() - c.t < CACHE_TTL) return { data: c.data, cachedAt: c.t };
+  } catch {}
+  const query = buildQuery(ROUTES[id]);
+  let lastErr;
+  for (const url of OVERPASS) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        body: "data=" + encodeURIComponent(query),
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      });
+      if (!res.ok) throw new Error(url + " → HTTP " + res.status);
+      const data = await res.json();
+      if (!data.elements || !data.elements.some(e => e.type === "way" && e.tags?.highway === "motorway"))
+        throw new Error(url + " → prázdna odpoveď");
+      try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), data })); } catch {}
+      return { data, cachedAt: Date.now() };
+    } catch (e) { lastErr = e; console.warn(e); }
+  }
+  throw lastErr || new Error("Overpass nedostupný");
+}
+
+const SOCKETS = {
+  type2_combo: "CCS", chademo: "CHAdeMO", type2: "Type 2", type2_cable: "Type 2 (kábel)",
+  tesla_supercharger: "Tesla SC", tesla_supercharger_ccs: "Tesla CCS", schuko: "Schuko",
+  cee_blue: "CEE modrá", type1: "Type 1", type1_combo: "CCS1",
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function describe(t) {
+  const sockets = [];
+  for (const [k, label] of Object.entries(SOCKETS)) {
+    if (t["socket:" + k] && t["socket:" + k] !== "no") {
+      const n = /^\d+$/.test(t["socket:" + k]) ? t["socket:" + k] + "× " : "";
+      const out = t["socket:" + k + ":output"];
+      sockets.push(n + label + (out ? " (" + out + ")" : ""));
+    }
+  }
+  const powers = Object.entries(t)
+    .filter(([k]) => /output$/.test(k))
+    .map(([, v]) => parseFloat(String(v).replace(",", ".")) * (/mw/i.test(v) ? 1000 : /kw/i.test(v) ? 1 : /w$/i.test(v) ? 0.001 : 1))
+    .filter(v => v > 0);
+  const maxKw = powers.length ? Math.max(...powers) : null;
+  return {
+    name: t.name || t.brand || t.operator || t.network || "Nabíjacia stanica",
+    operator: t.operator || t.network || t.brand || "",
+    sockets, maxKw,
+    capacity: t.capacity,
+    fee: t.fee === "no" ? "zdarma" : t.fee === "yes" ? "spoplatnené" : "",
+    hours: t.opening_hours || "",
+    access: t.access && t.access !== "yes" ? t.access : "",
+  };
+}
+
+// rozdelí čiaru na kusy, ktoré spĺňajú filter
+function splitLine(pts, keep) {
+  const out = [];
+  let cur = [];
+  for (const p of pts) {
+    if (keep(p)) cur.push(p);
+    else { if (cur.length > 1) out.push(cur); cur = []; }
+  }
+  if (cur.length > 1) out.push(cur);
+  return out;
+}
+
+const COUNTRY_NAMES = { SK: "Slovensko", CZ: "Česko" };
+
+function render(id, { data, cachedAt }) {
+  const r = ROUTES[id];
+  layer.clearLayers();
+  listEl.innerHTML = "";
+
+  // trasa diaľnice
+  const roadLines = [], gapRaw = [], byCountry = {};
+  for (const e of data.elements) {
+    if (e.type !== "way" || !e.geometry || !e.tags) continue;
+    const pts = e.geometry.map(g => [g.lat, g.lon]);
+    if (e.tags.highway === "motorway") {
+      const ref = e.tags.ref || "";
+      const def = r.roads.find(([, rf]) => new RegExp(`(^|;)${rf}(;|$)`).test(ref));
+      if (!def) continue;
+      // úsek mimo trasy rozdelí čiaru na kusy
+      const parts = splitLine(pts, def[3]);
+      roadLines.push(...parts);
+      (byCountry[def[0]] ||= []).push(...parts);
+    } else if (r.gap && /^(trunk|primary)$/.test(e.tags.highway || "")) {
+      gapRaw.push(pts);
+    }
+  }
+  const distRoad = buildIndex(roadLines);
+
+  // I/18 len tam, kde paralelne nevedie diaľnica (= chýbajúci úsek)
+  const gapLines = [];
+  for (const line of gapRaw) {
+    let cur = [];
+    for (const p of line) {
+      if (distRoad(p[0], p[1]) > 1200) cur.push(p);
+      else { if (cur.length > 1) gapLines.push(cur); cur = []; }
+    }
+    if (cur.length > 1) gapLines.push(cur);
+  }
+
+  L.polyline(roadLines, { color: "#ffffff", weight: 8, opacity: 0.9 }).addTo(layer);
+  L.polyline(roadLines, { color: "#e8590c", weight: 5 }).addTo(layer).bindTooltip(r.legend, { sticky: true });
+  if (gapLines.length) {
+    L.polyline(gapLines, { color: "#9a5bd0", weight: 4, dashArray: "6 7" }).addTo(layer)
+      .bindTooltip(r.gap.label, { sticky: true });
+  }
+
+  legendEl.innerHTML =
+    `<div><span class="dot"></span> Nabíjačka priamo na diaľnici <span id="cnt"></span></div>
+     <div><span class="swatch"></span> ${esc(r.legend)}</div>` +
+    (gapLines.length ? `<div><span class="swatch dash"></span> ${esc(r.gap.label)}</div>` : "");
+
+  // nabíjačky – len na odpočívadlách / pri vozovke diaľnice
+  const findService = buildServices(data.elements, distRoad);
+  const chainage = chainageFn(r.waypoints);
+  const seen = new Set(), items = [];
+  for (const e of data.elements) {
+    if (!e.tags || e.tags.amenity !== "charging_station") continue;
+    if (/^(private|no)$/.test(e.tags.access || "")) continue;
+    const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+    if (lat == null) continue;
+    const key = lat.toFixed(5) + "," + lon.toFixed(5);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const dRoad = distRoad(lat, lon);
+    if (dRoad > SEARCH_DIST) continue;
+    const svc = findService(lat, lon);
+    if (!svc && dRoad > ROAD_DIST) continue;
+    const ch = chainage(lat, lon);
+    items.push({ e, lat, lon, dRoad, svc, s: ch.s, seg: ch.seg, nearTown: ch.near, info: describe(e.tags) });
+  }
+  items.sort((a, b) => a.s - b.s);
+
+  // nadpis štátu v zozname (trasa do Prahy) – podľa najbližšej diaľnice
+  const countryDist = r.byCountry ? Object.entries(byCountry).map(([c, lines]) => [c, buildIndex(lines)]) : [];
+  let lastCountry = null;
+
+  for (const it of items) {
+    if (countryDist.length > 1) {
+      let country = null, bd = Infinity;
+      for (const [c, f] of countryDist) { const d = f(it.lat, it.lon); if (d < bd) { bd = d; country = COUNTRY_NAMES[c] || c; } }
+      if (country !== lastCountry) {
+        const sep = document.createElement("li");
+        sep.className = "sep";
+        sep.textContent = country;
+        listEl.appendChild(sep);
+        lastCountry = country;
+      }
+    }
+    const i = it.info;
+    const where = it.svc ? it.svc : "pri vozovke diaľnice";
+    const rows = [
+      ["Kde", where],
+      ["Pri", it.nearTown],
+      i.operator && ["Prevádzkovateľ", i.operator],
+      i.maxKw && ["Max. výkon", Math.round(i.maxKw) + " kW"],
+      i.sockets.length && ["Konektory", i.sockets.join("<br>")],
+      i.capacity && ["Počet miest", i.capacity],
+      i.fee && ["Poplatok", i.fee],
+      i.hours && ["Otvorené", i.hours],
+      i.access && ["Prístup", i.access],
+    ].filter(Boolean);
+    const osmUrl = `https://www.openstreetmap.org/${it.e.type}/${it.e.id}`;
+    const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${it.lat},${it.lon}`;
+    const html = `<b>${esc(i.name)}</b><br><span style="color:${CHARGER_COLOR}">Priamo na diaľnici</span>
+      <table>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${k === "Konektory" ? v.split("<br>").map(esc).join("<br>") : esc(v)}</td></tr>`).join("")}</table>
+      <p style="margin:6px 0 0;color:#6b6b70;font-size:12px">Odpočívadlá bývajú často len v jednom smere jazdy – overte si stranu na mape.</p>
+      <div style="margin-top:6px"><a href="${navUrl}" target="_blank" rel="noopener">Navigovať</a> · <a href="${osmUrl}" target="_blank" rel="noopener">OSM</a></div>`;
+
+    const m = L.circleMarker([it.lat, it.lon], {
+      radius: 8, color: "#fff", weight: 2, fillColor: CHARGER_COLOR, fillOpacity: 1,
+    }).bindPopup(html).bindTooltip(esc(i.name));
+    layer.addLayer(m);
+
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="dot"></span><div><div class="t">${esc(i.name)}</div>
+      <div class="s">${esc(it.nearTown)}${it.svc ? " · " + esc(it.svc) : ""}${i.maxKw ? " · " + Math.round(i.maxKw) + " kW" : ""}</div></div>`;
+    li.addEventListener("click", () => {
+      map.setView([it.lat, it.lon], 16);
+      m.openPopup();
+    });
+    listEl.appendChild(li);
+  }
+
+  document.getElementById("cnt").textContent = `(${items.length})`;
+  const when = new Date(cachedAt).toLocaleString("sk-SK");
+  statusEl.textContent = (items.length ? `${items.length} nabíjačiek priamo na trase` : "Na trase sa nenašla žiadna nabíjačka") +
+    ` · dáta OSM z ${when}`;
+  if (roadLines.length) map.fitBounds(L.latLngBounds(roadLines.flat()), { padding: [20, 20] });
+}
+
+// ---------- prepínanie trás ----------
+let current = null, loadSeq = 0;
+function load(id) {
+  if (!ROUTES[id]) id = "liptov";
+  current = id;
+  const seq = ++loadSeq;
+  const r = ROUTES[id];
+  document.title = "Nabíjačky na diaľnici: " + r.title;
+  document.getElementById("title").textContent = "Nabíjačky: " + r.title;
+  routeButtons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.route === id)));
+  if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + id);
+
+  layer.clearLayers();
+  listEl.innerHTML = "";
+  legendEl.innerHTML = "";
+  map.fitBounds(r.bounds);
+  statusEl.className = "";
+  statusEl.textContent = `Načítavam trasu ${r.title} a nabíjačky z OpenStreetMap… (môže trvať 10–30 s)`;
+  fetchOverpass(id).then(res => { if (seq === loadSeq) render(id, res); }).catch(err => {
+    if (seq !== loadSeq) return;
+    console.error(err);
+    statusEl.className = "err";
+    statusEl.innerHTML = "Nepodarilo sa načítať dáta z OpenStreetMap (Overpass API). <button class='retry'>Skúsiť znova</button>";
+    statusEl.querySelector("button").onclick = () => load(id);
+  });
+}
+routeButtons.forEach(b => b.addEventListener("click", () => { if (b.dataset.route !== current) load(b.dataset.route); }));
+window.addEventListener("hashchange", () => { const id = location.hash.slice(1); if (id !== current && ROUTES[id]) load(id); });
+load(location.hash.slice(1));
+</script>
+<script src="app-version.js" defer></script>
+</body>
+</html>

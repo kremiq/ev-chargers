@@ -1,0 +1,8 @@
+/version.json
+  Cache-Control: no-store
+/*.html
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
+/app-version.js
+  Cache-Control: no-cache
