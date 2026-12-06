@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stiahne trasy a nabíjačky z Overpass API a uloží ich do public/data/<trasa>.json,
 // aby ich stránka nemusela pri každej návšteve pýtať živo (10–30 s).
-// Použitie: node scripts/fetch-data.mjs [liptov praha]
+// Použitie: node scripts/fetch-data.mjs [kosice praha]
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

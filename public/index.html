@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="2.3.0">
+<meta name="app-version" content="2.4.0">
 <title>Nabíjačky na diaľnici</title>
-<meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Liptov, D1 Bratislava – Košice a D2/D1 Bratislava – Praha.">
+<meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Košice a D2/D1 Bratislava – Praha.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -89,8 +89,7 @@
     </div>
     <div class="routes-label">Trasa z Bratislavy</div>
     <div class="routes" role="group" aria-label="Trasa z Bratislavy">
-      <button data-route="liptov" aria-pressed="true">Liptov<small>D1</small></button>
-      <button data-route="kosice" aria-pressed="false">Košice<small>D1</small></button>
+      <button data-route="kosice" aria-pressed="true">Košice<small>D1</small></button>
       <button data-route="praha" aria-pressed="false">Praha<small>D2 · D1 CZ</small></button>
     </div>
     <p>Len nabíjačky priamo na diaľnici – na odpočívadlách a čerpacích staniciach, kam sa dá zájsť bez zídenia z diaľnice. Dáta: OpenStreetMap, obnovované denne.</p>
@@ -106,7 +105,7 @@
 const SVC_EDGE_DIST = 80;     // m – nabíjačka v areáli odpočívadla (alebo do 80 m od jeho hranice)
 const SVC_POINT_DIST = 250;   // m – odpočívadlo zakreslené len ako bod
 // ---------- mapa ----------
-const map = L.map("map", { minZoom: 6, maxZoom: 19 }).fitBounds(ROUTES.liptov.bounds);
+const map = L.map("map", { minZoom: 6, maxZoom: 19 }).fitBounds(ROUTES.kosice.bounds);
 // len podklady bez API kľúča (CARTO už kľúč vyžaduje a namiesto mapy ukazuje „API KEY REQUIRED“)
 const OSM_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
@@ -465,7 +464,7 @@ function render(id, { data, cachedAt }) {
 // ---------- prepínanie trás ----------
 let current = null, loadSeq = 0;
 function load(id) {
-  if (!ROUTES[id]) id = "liptov";
+  if (!ROUTES[id]) id = "kosice"; // aj staré odkazy #liptov
   current = id;
   const seq = ++loadSeq;
   const r = ROUTES[id];

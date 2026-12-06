@@ -11,25 +11,6 @@ const CACHE_TTL = 12 * 3600 * 1000;
 const MOTORWAY = '["highway"="motorway"]';
 
 const ROUTES = {
-  liptov: {
-    title: "Bratislava – Liptov",
-    legend: "Diaľnica D1",
-    bounds: [[47.95, 17.0], [49.3, 20.05]],
-    // [krajina, ref, bbox (J,Z,S,V), filter bodu]
-    roads: [
-      ["SK", "D1", "47.70,16.80,49.65,20.03", p => p[1] <= 20.03],
-    ],
-    gap: { country: "SK", ref: "18", bbox: "48.98,18.95,49.20,19.48", label: "Nedokončený úsek D1 (jazdí sa po I/18)" },
-    waypoints: [
-      ["Bratislava", 48.140, 17.135], ["Bratislava-Vajnory", 48.195, 17.200], ["Senec", 48.215, 17.380],
-      ["Trnava", 48.360, 17.570], ["Piešťany", 48.585, 17.810], ["Nové Mesto nad Váhom", 48.745, 17.840],
-      ["Trenčín", 48.890, 18.030], ["Ilava / Dubnica", 49.000, 18.180], ["Púchov", 49.110, 18.320],
-      ["Považská Bystrica", 49.130, 18.430], ["Žilina", 49.215, 18.650], ["Lietavská Lúčka", 49.170, 18.740],
-      ["Martin / Vrútky", 49.115, 18.910], ["Turany", 49.135, 19.050], ["Ružomberok", 49.080, 19.300],
-      ["Ivachnová", 49.100, 19.420], ["Liptovský Mikuláš", 49.090, 19.600], ["Liptovský Hrádok", 49.040, 19.720],
-      ["Važec", 49.050, 19.980],
-    ],
-  },
   kosice: {
     title: "Bratislava – Košice",
     legend: "Diaľnica D1",
