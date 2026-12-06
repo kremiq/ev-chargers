@@ -32,7 +32,7 @@ function slim(data) {
 
 async function query(q) {
   let lastErr;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     for (const url of OVERPASS) {
       try {
         const res = await fetch(url, {
@@ -51,7 +51,7 @@ async function query(q) {
         return data;
       } catch (e) { lastErr = e; console.warn("  ", e.message, e.cause ? `(${e.cause.code || e.cause.message})` : ""); }
     }
-    await new Promise(r => setTimeout(r, 30_000));
+    await new Promise(r => setTimeout(r, 60_000));
   }
   throw lastErr;
 }
