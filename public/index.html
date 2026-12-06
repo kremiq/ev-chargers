@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="app-version" content="2.4.0">
+<meta name="app-version" content="2.4.1">
 <title>Nabíjačky na diaľnici</title>
 <meta name="description" content="Nabíjacie stanice pre elektroautá priamo na diaľnici: D1 Bratislava – Košice a D2/D1 Bratislava – Praha.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -12,7 +12,7 @@
   :root {
     --bg: #ffffff; --fg: #1d1d1f; --muted: #6b6b70;
     --panel: rgba(255,255,255,0.97); --border: #d9d9de; --hover: #f0f0f3;
-    --on: #0a8f3c; --road: #e8590c; --gap: #9a5bd0; --accent: #1f6fd1;
+    --on: #0a8f3c; --road: #e8590c; --accent: #1f6fd1;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -56,7 +56,6 @@
   .legend div { display: flex; align-items: center; gap: 8px; }
   .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); flex: none; background: var(--on); }
   .swatch { width: 18px; height: 4px; border-radius: 2px; background: var(--road); flex: none; }
-  .swatch.dash { background: repeating-linear-gradient(90deg, var(--gap) 0 5px, transparent 5px 9px); }
   #status { padding: 8px 14px; font-size: 13px; }
   #status.err { color: #d0342c; }
   #list { list-style: none; margin: 0; padding: 0 0 6px; overflow-y: auto; border-top: 1px solid var(--border); }
@@ -337,7 +336,7 @@ function render(id, { data, cachedAt }) {
   listEl.innerHTML = "";
 
   // trasa diaľnice
-  const roadLines = [], gapRaw = [], byCountry = {};
+  const roadLines = [], byCountry = {};
   let marked = null; // úsek podľa značky „roadset“ z dotazu
   for (const e of data.elements) {
     if (e.type === "roadset") { marked = r.roads[+e.tags?.idx] || null; continue; }
@@ -352,34 +351,16 @@ function render(id, { data, cachedAt }) {
       const parts = splitLine(pts, def[3]);
       roadLines.push(...parts);
       (byCountry[def[0]] ||= []).push(...parts);
-    } else if (r.gap && /^(trunk|primary)$/.test(e.tags.highway || "")) {
-      gapRaw.push(pts);
     }
   }
   const distRoad = buildIndex(roadLines);
 
-  // I/18 len tam, kde paralelne nevedie diaľnica (= chýbajúci úsek)
-  const gapLines = [];
-  for (const line of gapRaw) {
-    let cur = [];
-    for (const p of line) {
-      if (distRoad(p[0], p[1]) > 1200) cur.push(p);
-      else { if (cur.length > 1) gapLines.push(cur); cur = []; }
-    }
-    if (cur.length > 1) gapLines.push(cur);
-  }
-
   L.polyline(roadLines, { color: "#ffffff", weight: 8, opacity: 0.9 }).addTo(layer);
   L.polyline(roadLines, { color: "#e8590c", weight: 5 }).addTo(layer).bindTooltip(r.legend, { sticky: true });
-  if (gapLines.length) {
-    L.polyline(gapLines, { color: "#9a5bd0", weight: 4, dashArray: "6 7" }).addTo(layer)
-      .bindTooltip(r.gap.label, { sticky: true });
-  }
 
   legendEl.innerHTML =
     `<div><span class="dot"></span> Nabíjačka priamo na diaľnici <span id="cnt"></span></div>
-     <div><span class="swatch"></span> ${esc(r.legend)}</div>` +
-    (gapLines.length ? `<div><span class="swatch dash"></span> ${esc(r.gap.label)}</div>` : "");
+     <div><span class="swatch"></span> ${esc(r.legend)}</div>`;
 
   // nabíjačky – len v areáloch odpočívadiel a čerpacích staníc na diaľnici
   // (samotná vzdialenosť od vozovky nestačí – v Bratislave vedie D1 cez mesto)

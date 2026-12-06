@@ -19,7 +19,6 @@ const ROUTES = {
     roads: [
       ["SK", "D1", "47.70,16.80,49.65,21.40", p => p[1] <= 21.335],
     ],
-    gap: { country: "SK", ref: "18", bbox: "48.98,18.95,49.20,19.48", label: "Nedokončený úsek D1 (jazdí sa po I/18)" },
     waypoints: [
       ["Bratislava", 48.140, 17.135], ["Bratislava-Vajnory", 48.195, 17.200], ["Senec", 48.215, 17.380],
       ["Trnava", 48.360, 17.570], ["Piešťany", 48.585, 17.810], ["Nové Mesto nad Váhom", 48.745, 17.840],
@@ -59,16 +58,12 @@ const ROUTES = {
 };
 
 function buildQuery(r) {
-  const areas = [...new Set(r.roads.map(x => x[0]).concat(r.gap ? [r.gap.country] : []))];
+  const areas = [...new Set(r.roads.map(x => x[0]))];
   let q = `[out:json][timeout:120];\n`;
   for (const c of areas) q += `area["ISO3166-1"="${c}"][admin_level=2]->.a${c};\n`;
   r.roads.forEach(([c, ref, bbox], i) =>
     q += `way(area.a${c})${MOTORWAY}["ref"~"(^|;)${ref}(;|$)"](${bbox})->.r${i};\n`);
   q += `(${r.roads.map((_, i) => `.r${i};`).join(" ")})->.roads;\n`;
-  if (r.gap) {
-    q += `way(area.a${r.gap.country})["highway"~"^(trunk|primary)$"]["ref"~"(^|;)${r.gap.ref}(;|$)"](${r.gap.bbox})->.gap;\n`;
-    q += `.gap out geom tags;\n`;
-  }
   // každý úsek zvlášť, pred ním značka s jeho poradím (D2 je v SK aj CZ – inak by sa nedali rozlíšiť)
   r.roads.forEach((_, i) => q += `make roadset idx=${i};\nout;\n.r${i} out geom tags;\n`);
   q += `
